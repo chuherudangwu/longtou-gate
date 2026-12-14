@@ -43,9 +43,12 @@ public final class ZDGateBootstrap {
     }
 
     @objc private func sceneWillConnect(_ note: Notification) {
-        // 场景刚连上：立刻建窗，抢在 Flutter 首帧之前
+        // 场景刚连上：让一个 runloop 再说，别在场景还没 attach 完就建窗
         guard !unlocked else { return }
-        attach(scene: note.object as? UIWindowScene)
+        let scene = note.object as? UIWindowScene
+        DispatchQueue.main.async { [weak self] in
+            self?.attach(scene: scene)
+        }
     }
 
     @objc private func sceneDidActivate(_ note: Notification) {
@@ -75,7 +78,8 @@ public final class ZDGateBootstrap {
         guard gateWindow == nil, !unlocked else { return }
         let target = scene
             ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        guard let sc = target else { return }
+        // UIWindow(windowScene:) 要求场景已连上，unattached 时硬建会抛异常，宁可不建
+        guard let sc = target, sc.activationState != .unattached else { return }
 
         let w = UIWindow(windowScene: sc)
         w.windowLevel = .alert + 1
