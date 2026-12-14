@@ -72,16 +72,21 @@ jobs:
                   'EC71rF95MPW7XA75N1QIAYka7WuAMNWUTSrhzcSYfZy1hwJ8',
                   '123[data]456[key]789', 'api2.xbzhan.com', 'api4.xbzhan.com',
                   'zd_gate_boot', 'libgate.dylib']
-          zh = ['卡密验证', '通知公告', '立即验证', '当前版本', '请输入卡密']
+          # 中文串在 Swift 里可能落在 inline small-string 常量（字节序被打乱），
+          # 所以不逐条硬卡，只要求命中足够多，证明确实编进了 UI 代码。
+          zh = ['卡密验证', '立即验证', '请输入卡密', '刷新公告', '正在获取公告',
+                '暂无公告', '检查更新', '验证您的卡密', '正在连接验证服务器']
           miss = [k for k in need if k.encode() not in data]
-          miss += [k for k in zh if k.encode('utf-8') not in data]
           for k in need:
               print('  ascii %-46s %s' % (k, k.encode() in data))
+          hit = [k for k in zh if k.encode('utf-8') in data]
           for k in zh:
               print('  zh    %-46s %s' % (k, k.encode('utf-8') in data))
           if miss:
-              raise SystemExit('缺少关键字符串: %s' % miss)
-          print('strings all present')
+              raise SystemExit('缺少关键参数串: %s' % miss)
+          if len(hit) < 5:
+              raise SystemExit('中文 UI 串命中过少: %s' % hit)
+          print('strings ok, zh hit %d/%d' % (len(hit), len(zh)))
           PY
 
       - uses: actions/upload-artifact@v4

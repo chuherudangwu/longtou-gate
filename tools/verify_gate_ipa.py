@@ -90,8 +90,10 @@ def main():
                "EC71rF95MPW7XA75N1QIAYka7WuAMNWUTSrhzcSYfZy1hwJ8",
                "123[data]456[key]789", "api2.xbzhan.com", "zd_gate_boot"]:
         chk(kw.encode() in dy_b, "dylib 内含 " + kw[:28], "")
-    for zh in ["卡密验证", "通知公告", "立即验证", "当前版本"]:
-        chk(zh.encode("utf-8") in dy_b, "dylib 含中文 UI 串 " + zh, "")
+    zh_hit = [k for k in ["卡密验证", "立即验证", "请输入卡密", "刷新公告",
+                          "正在获取公告", "暂无公告", "检查更新", "验证您的卡密"]
+              if k.encode("utf-8") in dy_b]
+    chk(len(zh_hit) >= 5, "dylib 中文 UI 串命中数", "%d/8 %s" % (len(zh_hit), zh_hit))
 
     print("\n== Info.plist ==")
     pl = plistlib.loads(z.read("Payload/%s/Info.plist" % app))
