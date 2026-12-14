@@ -1,0 +1,61 @@
+name: build-gate-dylib
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          swiftc --version
+
+      - name: Compile libgate.dylib (arm64, ios15)
+        run: |
+          set -euo pipefail
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          TARGET=arm64-apple-ios15.0
+          echo "SDK=$SDK"
+
+          clang -target $TARGET -isysroot "$SDK" -O2 -fobjc-arc \
+                -c bootstrap.m -o boot.o
+
+          swiftc -target $TARGET -sdk "$SDK" -swift-version 5 -O \
+                 -whole-module-optimization -parse-as-library \
+                 -module-name ZDGate -emit-object \
+                 Sources/*.swift -o gate.o
+
+          clang -target $TARGET -isysroot "$SDK" -dynamiclib -O2 \
+                -o libgate.dylib boot.o gate.o \
+                -framework UIKit -framework Foundation -framework CoreGraphics \
+                -L"$SDK/usr/lib/swift" \
+                -L"$SDK/usr/lib/swift/iphoneos" \
+                -Wl,-rpath,/usr/lib/swift \
+                -Wl,-install_name,@executable_path/Frameworks/libgate.dylib
+
+      - name: Verify
+        run: |
+          set -euo pipefail
+          ls -l libgate.dylib
+          file libgate.dylib
+          lipo -info libgate.dylib
+          otool -D libgate.dylib
+          otool -L libgate.dylib
+          nm -gU libgate.dylib | grep -i zd_gate_boot
+          nm -gU libgate.dylib | grep -ci swift
+          strings -a libgate.dylib | grep -c xbzhan
+          strings -a libgate.dylib | grep -E "VMEfmqOuGuTRWTejOh|MTRkGb6lMVUgGmBGh1vfQ7qkpRp6WUuz" | sort -u
+          md5 libgate.dylib
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libgate
+          path: libgate.dylib
+          if-no-files-found: error
