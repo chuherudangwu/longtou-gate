@@ -56,17 +56,33 @@ jobs:
 
       - name: Verify
         run: |
-          set -euo pipefail
+          set -uo pipefail
           ls -l libgate.dylib
           file libgate.dylib
-          lipo -info libgate.dylib
+          lipo -info libgate.dylib || exit 1
           otool -D libgate.dylib
           otool -L libgate.dylib
-          nm -gU libgate.dylib | grep -i zd_gate_boot
-          nm -gU libgate.dylib | grep -ci swift
-          strings -a libgate.dylib | grep -c xbzhan
-          strings -a libgate.dylib | grep -E "VMEfmqOuGuTRWTejOh|MTRkGb6lMVUgGmBGh1vfQ7qkpRp6WUuz" | sort -u
+          nm -gU libgate.dylib | grep -i zd_gate_boot || exit 1
           md5 libgate.dylib
+
+          python3 - <<'PY'
+          data = open('libgate.dylib', 'rb').read()
+          print('dylib bytes', len(data))
+          need = ['VMEfmqOuGuTRWTejOh', 'MTRkGb6lMVUgGmBGh1vfQ7qkpRp6WUuz',
+                  'EC71rF95MPW7XA75N1QIAYka7WuAMNWUTSrhzcSYfZy1hwJ8',
+                  '123[data]456[key]789', 'api2.xbzhan.com', 'api4.xbzhan.com',
+                  'zd_gate_boot', 'libgate.dylib']
+          zh = ['卡密验证', '通知公告', '立即验证', '当前版本', '请输入卡密']
+          miss = [k for k in need if k.encode() not in data]
+          miss += [k for k in zh if k.encode('utf-8') not in data]
+          for k in need:
+              print('  ascii %-46s %s' % (k, k.encode() in data))
+          for k in zh:
+              print('  zh    %-46s %s' % (k, k.encode('utf-8') in data))
+          if miss:
+              raise SystemExit('缺少关键字符串: %s' % miss)
+          print('strings all present')
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
