@@ -76,7 +76,12 @@ def main():
     chk(info is not None, "64 位 Mach-O", info and "ncmds=%d" % info["ncmds"])
     chk(info and info["cputype"] == 0x0100000C, "架构 arm64", hex(info["cputype"]) if info else "")
     chk(DYLIB_NAME in dylibs, "已链接 libgate", str([d for d in dylibs if "libgate" in d]))
-    chk("_CodeSignature" not in str(names), "无 _CodeSignature（待重签）")
+    # 宿主自带 Flutter/App/objective_c 三个框架，其内部 _CodeSignature 不会因为
+    # 我们在 app 层注入 dylib 而失效（它们自身未被改动），所以只校验 app 层已剥离。
+    chk(("Payload/%s/_CodeSignature/CodeResources" % app) not in names,
+        "app 层无 _CodeSignature（待重签）")
+    nested = sorted({n.split("/_CodeSignature/")[0] for n in names if "_CodeSignature/" in n})
+    print("  保留的嵌套签名:", nested or "无")
     chk(not any(n.endswith("embedded.mobileprovision") for n in names), "无 embedded.mobileprovision")
     print("  Runner %d 字节  load 命令 %d 条" % (len(exe_b), info["ncmds"] if info else -1))
 
