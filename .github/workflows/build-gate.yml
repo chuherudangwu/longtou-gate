@@ -21,8 +21,12 @@ jobs:
         run: |
           set -euo pipefail
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          TC=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain
+          COMPAT="$TC/usr/lib/swift/iphoneos"
           TARGET=arm64-apple-ios15.0
           echo "SDK=$SDK"
+          echo "COMPAT=$COMPAT"
+          ls -1 "$COMPAT" 2>/dev/null | head -20 || echo "compat dir missing"
 
           clang -target $TARGET -isysroot "$SDK" -O2 -fobjc-arc \
                 -c bootstrap.m -o boot.o
@@ -32,13 +36,23 @@ jobs:
                  -module-name ZDGate -emit-object \
                  Sources/*.swift -o gate.o
 
-          clang -target $TARGET -isysroot "$SDK" -dynamiclib -O2 \
-                -o libgate.dylib boot.o gate.o \
-                -framework UIKit -framework Foundation -framework CoreGraphics \
-                -L"$SDK/usr/lib/swift" \
-                -L"$SDK/usr/lib/swift/iphoneos" \
-                -Wl,-rpath,/usr/lib/swift \
-                -Wl,-install_name,@executable_path/Frameworks/libgate.dylib
+          link() {
+            clang -target $TARGET -isysroot "$SDK" -dynamiclib -O2 \
+                  -o libgate.dylib boot.o gate.o \
+                  -framework UIKit -framework Foundation -framework CoreGraphics \
+                  -L"$SDK/usr/lib/swift" -L"$COMPAT" \
+                  -Wl,-rpath,/usr/lib/swift \
+                  -Wl,-install_name,@executable_path/Frameworks/libgate.dylib "$@"
+          }
+
+          if link; then
+            echo "== linked (back-deployment libs from toolchain) =="
+          else
+            echo "== retry: -undefined dynamic_lookup (Swift 运行时由宿主已加载) =="
+            rm -f libgate.dylib
+            link -Wl,-undefined,dynamic_lookup
+          fi
+          ls -l libgate.dylib
 
       - name: Verify
         run: |
